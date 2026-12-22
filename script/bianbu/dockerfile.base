@@ -1,0 +1,43 @@
+# Bianbu / SpacemiT K3 (RVA23) target for RLC-Lab/riscv-ros2
+#
+# NOTE (2026-12): SpacemiT does not yet publish an official Bianbu container
+# image on Docker Hub. Supply a Bianbu riscv64 userspace image / rootfs
+# (e.g. converted with `docker import` from a Bianbu 4.x release) via
+# BIANBU_BASE_IMAGE. On a K3 board running Bianbu >= 4.0.1 the native apt
+# packages (ros-humble-ros-base) are usually the simpler path -- see
+# tutorials/L05-Bianbu-K3.md.
+#
+#   docker buildx build --platform linux/riscv64 \
+#     --build-arg BIANBU_BASE_IMAGE=<bianbu-riscv64-image> \
+#     -f script/bianbu/dockerfile.base -t ros2_riscv_bianbu:humble --load .
+ARG BIANBU_BASE_IMAGE
+FROM ${BIANBU_BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
+ENV ROS_DISTRO=humble
+ENV PIP_BREAK_SYSTEM_PACKAGES=1
+
+# Build tooling + the ROS 2 packages Bianbu's apt repositories provide.
+# (Same toolchain as script/ubuntu/dockerfile.base, but packages come from
+#  Bianbu/Ubuntu ports instead of a source build.)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      build-essential cmake git curl wget pkg-config \
+      python3 python3-dev python3-pip python3-yaml python3-numpy python3-lxml python3-netifaces \
+      libeigen3-dev libacl1-dev libssl-dev libxml2-dev libxslt1-dev libyaml-cpp-dev libffi-dev \
+      liblttng-ust-dev liblttng-ctl-dev libtinyxml2-dev libasio-dev libbullet-dev \
+      libcurl4-openssl-dev libspdlog-dev ninja-build \
+      ros-humble-ros-base ros-humble-rmw-cyclonedds-cpp \
+      ros-humble-rosbag2 ros-humble-tf2-tools \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip3 install --no-cache-dir -U \
+      colcon-common-extensions vcstool rosdepc \
+      empy==3.3.4 lark pytest catkin_pkg pyparsing pyyaml
+
+RUN rosdepc init && rosdepc update || true
+
+RUN mkdir -p /ros2_ws/src && printf 'source /opt/ros/humble/setup.bash\n' >> ~/.bashrc
+WORKDIR /ros2_ws
+CMD ["bash"]
